@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>لوحة الإدارة - الهدى المحمدي</title>
+<style>
+body { font-family: "Cairo", sans-serif; margin:0; background:#f4f6f9; }
+.container { max-width:1100px; margin:auto; padding:20px; }
+h1 { text-align:center; margin-bottom:25px; }
+.tabs { display:flex; gap:10px; justify-content:center; margin-bottom:25px; flex-wrap:wrap; }
+.tab-btn { padding:10px 20px; border-radius:10px; border:none; background:#e0e7ff; cursor:pointer; font-weight:bold; }
+.tab-btn.active { background:#0d6efd; color:#fff; }
+.order-card { background:#fff; padding:15px; border-radius:12px; margin-bottom:12px; box-shadow:0px 4px 12px rgba(0,0,0,0.06); }
+.order-card h3 { margin:0 0 6px; }
+.order-card ul { margin:6px 0; padding:0 20px; }
+.order-btns { display:flex; gap:10px; margin-top:8px; }
+.btn { padding:8px 12px; border-radius:8px; border:none; cursor:pointer; font-weight:bold; }
+.btn.primary { background:#0d6efd; color:#fff; }
+.btn.outline { background:#fff; border:2px solid #0d6efd; color:#0d6efd; }
+table { width:100%; border-collapse:collapse; margin-top:15px; background:#fff; border-radius:10px; overflow:hidden; }
+th, td { padding:10px; border-bottom:1px solid #eee; text-align:center; }
+th { background:#e8f1ff; }
+img { max-width:50px; border-radius:6px; }
+input { width:100%; padding:10px; margin:6px 0; border-radius:8px; border:1px solid #d6dbe3; }
+@media (max-width: 600px) { table { font-size:13px; } th, td { padding:8px; } }
+</style>
+</head>
+<body>
+<div class="container">
+  <button id="logoutBtn" class="btn outline">تسجيل خروج</button>
+  <h1>لوحة إدارة الهدى المحمدي</h1>
+
+  <div class="tabs">
+    <button class="tab-btn active" onclick="showTab('orders')">الطلبات</button>
+    <button class="tab-btn" onclick="showTab('products')">المنتجات</button>
+    <button class="tab-btn" onclick="showTab('addProduct')">إضافة منتج</button>
+    <button class="tab-btn" onclick="showTab('contacts')">رسائل الدعم</button>
+  </div>
+
+  <!-- Orders Section -->
+  <div id="orders" class="tab-section">
+    <button class="btn primary" onclick="loadOrders()">🔄 تحديث الطلبات</button>
+    <div id="ordersList" style="margin-top:15px;"></div>
+  </div>
+
+  <!-- Products Section -->
+  <div id="products" class="tab-section" style="display:none;">
+    <input id="searchProduct" placeholder="ابحث عن منتج...">
+    <button class="btn primary" onclick="loadProducts()">🔄 تحديث المنتجات</button>
+    <table>
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>الصورة</th>
+          <th>الاسم</th>
+          <th>الفئة</th>
+          <th>الشركة</th>
+          <th>السعر</th>
+          <th>حذف</th>
+        </tr>
+      </thead>
+      <tbody id="productsTable"></tbody>
+    </table>
+  </div>
+
+  <!-- Add Product -->
+  <div id="addProduct" class="tab-section" style="display:none;">
+    <h2>إضافة / تعديل منتج</h2>
+    <input id="pName" placeholder="اسم المنتج">
+    <input id="pCat" placeholder="فئة الصنف">
+    <input id="pMan" placeholder="الشركة المنتجة">
+    <input id="pPrice" placeholder="السعر">
+    <input id="pImg" placeholder="رابط الصورة (اختياري)">
+    <button class="btn primary" onclick="addProduct()">حفظ المنتج</button>
+  </div>
+
+  <!-- Contacts Section -->
+  <div id="contacts" class="tab-section" style="display:none;">
+    <div id="contactsList" style="margin-top:15px;"></div>
+  </div>
+</div>
+
+<script>
+const SHEETY_PRODUCTS = "https://api.sheety.co/e0710ea994f40852356fe2c9b8ba0b46/اصناف الهدى/sheet2";
+let PRODUCTS = [];
+let ORDERS = [];
+const currentUser = localStorage.getItem("currentUser");
+if(currentUser!=="admin"){ alert("يجب تسجيل الدخول كأدمن"); window.location.href="index.html"; }
+
+document.getElementById("logoutBtn").onclick = function() {
+  localStorage.removeItem("currentUser");
+  window.location.href="index.html";
+}
+
+function showTab(tab){
+  var sections = document.querySelectorAll('.tab-section');
+  for(var i=0;i<sections.length;i++){ sections[i].style.display="none"; }
+  var buttons = document.querySelectorAll('.tab-btn');
+  for(var i=0;i<buttons.length;i++){ buttons[i].classList.remove('active'); }
+  document.getElementById(tab).style.display="block";
+  event.target.classList.add("active");
+}
+
+// -------- ORDERS --------
+async function loadOrders(){
+  var box=document.getElementById("ordersList");
+  box.innerHTML="جاري التحميل...";
+  try{
+    var res=await fetch("https://api.jsonbin.io/v3/b/6924378f43b1c97be9c1c4b5/latest",{
+      headers:{"X-Master-Key":"$2a$10$pXBX5V2Zg9nthiQFof7c3.qO0LRrF/eQdINXM6lxOXZqQxjiXzfEi"}
+    });
+    var data=await res.json();
+    ORDERS = data.record.orders || [];
+    if(ORDERS.length==0){ box.innerHTML="<p>لا توجد طلبات حاليا.</p>"; return; }
+
+    var html="";
+    for(var i=0;i<ORDERS.length;i++){
+      var o=ORDERS[i];
+      html+='<div class="order-card" id="order-'+i+'">';
+      html+='<h3>طلب رقم '+(i+1)+'</h3>';
+      html+='<p><b>المستخدم:</b> '+(o.username||"ضيف")+'</p>';
+      html+='<p><b>الوقت:</b> '+o.time+'</p>';
+      html+='<p><b>الإجمالي:</b> '+o.total.toFixed(2)+' ج.م</p>';
+      html+='<ul>';
+      for(var j=0;j<o.items.length;j++){
+        var it=o.items[j];
+        html+='<li>'+it.name+' × '+it.qty+' = '+(it.price*it.qty).toFixed(2)+' ج.م</li>';
+      }
+      html+='</ul>';
+      html+='<div class="order-btns">';
+      html+='<button class="btn outline" onclick="deleteOrder('+i+')">حذف الطلب</button>';
+      html+='<button class="btn primary" onclick="printOrder('+i+')">طباعة</button>';
+      html+='</div></div>';
+    }
+    box.innerHTML=html;
+  }catch(err){ box.innerHTML="خطأ في التحميل"; console.error(err); }
+}
+
+async function deleteOrder(index){
+  if(!confirm("هل أنت متأكد من حذف هذا الطلب؟")) return;
+
+  // Remove from local array
+  ORDERS.splice(index, 1);
+
+  // Save updated orders to JSONBin
+  var body = { orders: ORDERS };
+
+  try {
+    await fetch("https://api.jsonbin.io/v3/b/6924378f43b1c97be9c1c4b5", {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Master-Key": "$2a$10$pXBX5V2Zg9nthiQFof7c3.qO0LRrF/eQdINXM6lxOXZqQxjiXzfEi"
+      },
+      body: JSON.stringify(body)
+    });
+
+    alert("تم حذف الطلب بنجاح!");
+    loadOrders();  // refresh
+  } 
+  catch (err) {
+    console.error(err);
+    alert("حدث خطأ أثناء الحذف!");
+  }
+}
+
+
+// -------- PRINT ORDER --------
+function printOrder(index){
+  var order = ORDERS[index];
+  if(!order) return;
+
+  var itemsRows = "";
+  for(var i=0; i<order.items.length; i++){
+    var it = order.items[i];
+    itemsRows += "<tr>";
+    itemsRows += "<td>"+it.name+"</td>";
+    itemsRows += "<td>"+it.qty+"</td>";
+    itemsRows += "<td>"+it.price.toFixed(2)+"</td>";
+    itemsRows += "<td>"+(it.price*it.qty).toFixed(2)+"</td>";
+    itemsRows += "</tr>";
+  }
+
+  var html = "";
+  html += "<html lang='ar' dir='rtl'>";
+  html += "<head><title>فاتورة الطلب</title><style>";
+  html += "body { font-family: 'Cairo', sans-serif; width:300px; margin:0 auto; padding:10px; }";
+  html += "h1 { text-align:center; margin-bottom:10px; font-size:18px; }";
+  html += "h3 { text-align:right; margin:5px 0; font-size:14px; }";
+  html += "table { width:100%; border-collapse: collapse; margin-top:10px; font-size:12px; }";
+  html += "th, td { border-bottom:1px dashed #000; padding:5px; text-align:right; }";
+  html += "th { font-weight:bold; }";
+  html += ".total { border-top:2px solid #000; font-weight:bold; }";
+  html += "</style></head>";
+  html += "<body>";
+  html += "<h1>الهدى المحمدي</h1>";
+  html += "<h3>المستخدم: "+(order.username||"ضيف")+"</h3>";
+  html += "<h3>الوقت: "+order.time+"</h3>";
+  html += "<table><thead><tr><th>المنتج</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr></thead><tbody>";
+  html += itemsRows;
+  html += "</tbody></table>";
+  html += "<h3 class='total'>الإجمالي: "+order.total.toFixed(2)+" ج.م</h3>";
+  html += "</body></html>";
+
+  var printWindow = window.open("", "_blank", "width=400,height=600");
+  printWindow.document.write(html);
+  printWindow.document.close();
+  printWindow.focus();
+  printWindow.print();
+}
+
+// -------- PRODUCTS --------
+var searchInput=document.getElementById("searchProduct");
+
+async function loadProducts(){
+  var tbody=document.getElementById("productsTable");
+  tbody.innerHTML="<tr><td colspan='7'>تحميل...</td></tr>";
+  try{
+    var res=await fetch(SHEETY_PRODUCTS);
+    var data=await res.json();
+    var sheet = data.sheet2 || [];
+    PRODUCTS = [];
+    for(var i=0;i<sheet.length;i++){
+      var it=sheet[i];
+      PRODUCTS.push({
+        id: it["رقم الصنف"],
+        name: it["إسم الصنف"],
+        cat: it["فئه الصنف"],
+        man: it["الشركه المنتجه"],
+        price: parseFloat(it["سعر البيع"] || 0),
+        img: it.image || "https://via.placeholder.com/50"
+      });
+    }
+    renderProductsTable();
+  }catch(err){ tbody.innerHTML="<tr><td colspan='7'>فشل تحميل المنتجات</td></tr>"; console.error(err); }
+}
+
+function renderProductsTable(){
+  var tbody=document.getElementById("productsTable");
+  var term=searchInput.value.toLowerCase();
+  var filtered=[];
+  for(var i=0;i<PRODUCTS.length;i++){
+    var p=PRODUCTS[i];
+    if(p.name.toLowerCase().indexOf(term)>=0 || p.cat.toLowerCase().indexOf(term)>=0) filtered.push(p);
+  }
+  if(filtered.length==0){ tbody.innerHTML="<tr><td colspan='7'>لا توجد منتجات</td></tr>"; return; }
+
+  var html="";
+  for(var i=0;i<filtered.length;i++){
+    var p=filtered[i];
+    html+='<tr>';
+    html+='<td>'+p.id+'</td>';
+    html+='<td><img src="'+p.img+'"></td>';
+    html+='<td>'+p.name+'</td>';
+    html+='<td>'+p.cat+'</td>';
+    html+='<td>'+p.man+'</td>';
+    html+='<td>'+p.price+'</td>';
+    html+='<td><button class="btn outline" onclick="deleteProduct('+p.id+')">حذف</button></td>';
+    html+='</tr>';
+  }
+  tbody.innerHTML=html;
+}
+
+searchInput.addEventListener("input", renderProductsTable);
+
+async function addProduct(){
+  var name=pName.value, cat=pCat.value, man=pMan.value, price=pPrice.value, img=pImg.value;
+  if(!name||!price){ alert("الاسم والسعر مطلوبان"); return; }
+  var newId = PRODUCTS.length ? Math.max.apply(null, PRODUCTS.map(function(p){ return p.id; }))+1 : 1;
+  PRODUCTS.push({id:newId,name:name,cat:cat,man:man,price:parseFloat(price),img:img});
+  await saveProducts();
+  alert("تم الحفظ!");
+}
+
+async function deleteProduct(id){
+  PRODUCTS = PRODUCTS.filter(function(p){ return p.id!=id; });
+  await saveProducts();
+}
+
+async function saveProducts(){
+  var bodyData = { sheet2: PRODUCTS.map(function(p){
+    return {
+      "رقم الصنف": p.id,
+      "إسم الصنف": p.name,
+      "فئه الصنف": p.cat,
+      "الشركه المنتجه": p.man,
+      "سعر البيع": p.price,
+      "image": p.img
+    };
+  })};
+
+  await fetch(SHEETY_PRODUCTS, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(bodyData)
+  });
+
+  loadProducts();
+}
+
+// -------- SUPPORT MESSAGES --------
+function loadContacts(){
+  var box=document.getElementById("contactsList");
+  var messages=JSON.parse(localStorage.getItem("supportMessages")||"[]");
+  if(messages.length==0){ box.innerHTML="<p>لا توجد رسائل حالياً.</p>"; return; }
+  var html="";
+  for(var i=0;i<messages.length;i++){
+    var m=messages[i];
+    html+='<div class="order-card" id="msg-'+i+'">';
+    html+='<h3>رسالة رقم '+(i+1)+'</h3>';
+    html+='<p><b>الاسم:</b> '+m.name+'</p>';
+    html+='<p><b>البريد:</b> '+m.email+'</p>';
+    html+='<p><b>الوقت:</b> '+m.time+'</p>';
+    html+='<p><b>الرسالة:</b> '+m.message+'</p>';
+    html+='<button class="btn outline" onclick="deleteMessage('+i+')">حذف الرسالة</button>';
+    html+='</div>';
+  }
+  box.innerHTML=html;
+}
+
+function deleteMessage(index){
+  if(!confirm("هل تريد حذف هذه الرسالة؟")) return;
+  var messages=JSON.parse(localStorage.getItem("supportMessages")||"[]");
+  messages.splice(index,1);
+  localStorage.setItem("supportMessages",JSON.stringify(messages));
+  loadContacts();
+}
+
+// -------- INIT --------
+loadOrders();
+loadProducts();
+loadContacts();
+</script>
+</body>
+</html>
